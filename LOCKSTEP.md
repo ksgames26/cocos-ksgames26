@@ -31,6 +31,8 @@ local.advance(dt, 8);
 
 ## 大厅匹配与网络比赛
 
+服务端可为非排位双人队列配置超时单人房，客户端始终使用 MM 返回的受保护座位接入 FS。游戏通过 `manifest.actors.length` 读取实际玩家人数，以 `manifest.initialState` 中的开局数据初始化模拟。启用服务端权威模拟时，`game-finished` 表示本场结算已写回，可以刷新商店或连战进度。其他结束原因应按对应状态回到大厅。
+
 ```ts
 const lobby = new LockstepLobbyClient(existingGsRoom.nativeRoom);
 let match = await lobby.join('default', loadedContentHash);
