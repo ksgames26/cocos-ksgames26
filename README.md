@@ -1,5 +1,7 @@
 # ksgames26
 
+微信、抖音小游戏和网页预览统一使用 [PalService.host](MINIGAME.md)，支持宿主注入、临时凭证、同步存储、前后台切换、胶囊避让、震动和分享。微信和抖音共用激励视频与插屏接口，抖音另提供录屏分享和侧边栏复访检测。
+
 `ksgames26` is a consolidated extension package for Cocos Creator `3.8.7+`. It combines both editor-side tooling and runtime framework code in a single package.
 
 It contains two major parts:
