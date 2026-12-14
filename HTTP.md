@@ -25,6 +25,7 @@ const mail = await http.get<{ subjects: string[]; nextCursor: string }>('/player
 
 | API | 行为 |
 | --- | --- |
+| `login()` | 按构造参数选择平台或游客，复用有效会话 |
 | `loginGuest()` | 读取原服游客凭据，创建/恢复账号；有效会话直接复用 |
 | `get<T>(path, query?)` | 自动登录、带 token 的 GET |
 | `post<T>(path, body?)` | 自动登录、带 token 的 JSON POST |
@@ -48,7 +49,23 @@ query 会进行 URL 编码，数组编码为重复键，null/undefined 省略。
 
 ## 登录和 token
 
-`POST /api/auth/guest` 自动携带 `{ realmId, loginToken }`。首次无凭据时创建游客，后续使用保存的 loginToken 恢复同一账号。持久键按 namespace + 规范化后的 baseUrl + 原 realmId 隔离。会话 token 只保存在内存，业务请求自动添加 `Authorization: Bearer <sessionToken>`。
+配置 platform 后，`login()` 和首次业务请求都会调用 `getCode`，将一次性凭证、provider、realmId 送到 `POST /api/auth/platform`。过期续登合并并发取码。取码失败不会转游客，平台登录不会读写游客凭据。平台模式调用 loginGuest 会报错。续登校验前后身份，主动切换账号前调用 logout 并隔离游戏存档。
+
+```typescript
+import { Container, HttpGameClient, PalService } from 'db://ksgames26/game-framework';
+
+const host = Container.get(PalService)!.host;
+if (!host.loginCode) throw new Error('当前宿主缺少登录能力');
+const platformClient = new HttpGameClient({
+    baseUrl: 'https://game.example',
+    storage: host.storage,
+    realmId: 0,
+    platform: { provider: host.id, getCode: () => host.loginCode!() },
+});
+const account = await platformClient.login();
+```
+
+未配置 platform 时，`POST /api/auth/guest` 自动携带 `{ realmId, loginToken }`。首次无凭据时创建游客，后续使用保存的 loginToken 恢复同一账号。持久键按 namespace + 规范化后的 baseUrl + 原 realmId 隔离。会话 token 只保存在内存，业务请求自动添加 `Authorization: Bearer <sessionToken>`。
 
 服务端返回的 userId、realmId、worldId、token 格式及有效期会被校验。原 realmId 不因合服改变；worldId 来自服务端，会在续登时更新，世界业务仍以服务端当前解析结果为准。请求 body/query 不自动添加 userId/realmId/worldId，服务端从 token 解析可信身份。
 
@@ -76,6 +93,6 @@ try {
 
 默认每次网络请求 15 秒超时（登录与业务请求分别计时），超时会 abort XHR。dispose/logout 会取消全部在途请求，晚到的结果不会恢复已退出的会话。中断客户端请求不会回滚已提交的 DB 事务；需要重试写入时由业务继续使用同一 operationId。
 
-传输使用 Cocos 运行环境的 XMLHttpRequest，不依赖 fetch、URL 或 AbortController。可通过 createXHR 注入适配器。平台支持参考 [Cocos 网络接口说明](https://docs.cocos.com/creator/3.8/manual/zh/advanced-topics/http.html)；发布微信小游戏时配置请求合法域名及 HTTPS，Web 跨域部署需在服务入口处理 CORS/预检。当前服务器只内置 HTTP 游客登录，微信登录需要对应服务端 HTTP 接口后再扩展，不能把 wx.login 的 code 当作 loginToken。
+传输使用 Cocos 运行环境的 XMLHttpRequest，不依赖 fetch、URL 或 AbortController。可通过 createXHR 注入适配器。平台支持参考 [Cocos 网络接口说明](https://docs.cocos.com/creator/3.8/manual/zh/advanced-topics/http.html)；发布微信小游戏时配置请求合法域名及 HTTPS，Web 跨域部署需在服务入口处理 CORS/预检。服务端 HTTP 角色需配置相应的 WX_LOGIN_ENABLED 或 TT_LOGIN_ENABLED 和私有换码凭证。浏览器预览可按需配置 HTTP_ALLOWED_ORIGINS。
 
 `npm run test:http` 验证实际 SDK 类的并发、续登、退出、错误、超时、存储隔离和身份参数，传输使用可控 XHR。消费模板还提供 `pnpm client:test:http` 验证真实 HTTP 监听器与本客户端的联调。以上不代表 Creator 或微信设备实测。
