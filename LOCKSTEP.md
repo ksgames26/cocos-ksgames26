@@ -31,6 +31,8 @@ local.advance(dt, 8);
 
 ## 大厅匹配与网络比赛
 
+如果服务器提供 `LockstepManifest.initialState`，模拟在开局时读取这份确定性数据。该字段为可选字符串，长度上限为 16384 个 UTF-16 代码单元。重放时保留同一份 manifest。旧队列可继续省略该字段。
+
 ```ts
 const lobby = new LockstepLobbyClient(existingGsRoom.nativeRoom);
 let match = await lobby.join('default', loadedContentHash);

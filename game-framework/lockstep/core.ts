@@ -1,5 +1,5 @@
 // 由消费项目的 scripts/sync-lockstep.mjs 自动生成，请勿手改。
-// 源文件 SHA-256：7070bbd8aec2b3c4ffb662d5f3cfcf66d5f5b67d678c81bb2f11ce0eba774914
+// 源文件 SHA-256：c1e1b7663ea38509dfa4f6614372ab60465856d09e9faff34419d8845b5612bc
 /** 与引擎无关的帧同步契约；本文件是 Cocos 运行时镜像的唯一源文件。 */
 export const LOCKSTEP_VERSION = 1 as const;
 export type LockstepCommand = readonly number[];
@@ -12,6 +12,8 @@ export interface LockstepManifest {
     inputDelay: number;
     maxFrames: number;
     actors: readonly string[];
+    /** 由服务器准备的确定性开局数据。 */
+    initialState?: string;
 }
 export interface LockstepInput {
     frame: number;
@@ -42,6 +44,8 @@ export function validateManifest(value: LockstepManifest): LockstepManifest {
         typeof value.contentHash !== 'string' ||
         !value.contentHash ||
         value.contentHash.length > 128 ||
+        (value.initialState !== undefined &&
+            (typeof value.initialState !== 'string' || value.initialState.length > 16384)) ||
         !integer(value.seed, 0, 0xffffffff) ||
         !integer(value.tickRate, 1, 120) ||
         !integer(value.inputDelay, 1, 30) ||
