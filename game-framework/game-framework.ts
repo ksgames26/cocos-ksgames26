@@ -21,6 +21,9 @@ export * from "./intelligence/sync-state-machine";
 export * from "./services/pal/impl/default-pal";
 export * from "./services/pal/impl/empty";
 export * from "./services/pal/ipal";
+export * from "./services/pal/game-platform";
+export * from "./services/pal/mini-game-ads";
+export * from "./services/pal/douyin-features";
 export * from "./services/pal/pal-service";
 
 export * from "./services/asset-service";

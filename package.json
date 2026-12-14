@@ -9,7 +9,7 @@
         "preinstall": "node ./scripts/preinstall.js",
         "build": "node scripts/sync-colyseus.mjs && tsc",
         "sync:colyseus": "node scripts/sync-colyseus.mjs",
-        "test:runtime": "node --test scripts/test-runtime-lifecycle.mjs scripts/test-ui-lifecycle.mjs scripts/test-http-client.mjs",
+        "test:runtime": "node --test scripts/test-runtime-lifecycle.mjs scripts/test-ui-lifecycle.mjs scripts/test-http-client.mjs scripts/test-game-platform.mjs",
         "test:http": "node --test scripts/test-http-client.mjs",
         "test:lockstep": "node --test scripts/test-lockstep.mjs scripts/test-lockstep-transport.mjs"
     },
@@ -53,6 +53,7 @@
         }
     },
     "contributions": {
+        "builder": "./dist/builder.js",
         "inspector": {
             "section": {
                 "node": {

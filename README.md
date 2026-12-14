@@ -2,6 +2,8 @@
 
 `ksgames26` is a consolidated extension package for Cocos Creator `3.8.7+`. It combines both editor-side tooling and runtime framework code in a single package.
 
+The [mini-game integration guide](MINIGAME.md) covers WeChat and Douyin login, rewarded videos, interstitial ads, Douyin recording and sharing, and sidebar visits. It includes TypeScript examples and a release checklist.
+
 It contains two major parts:
 
 - Editor extension features: panels, menus, inspector extensions, hierarchy menu hooks, scene extensions, asset menu hooks, i18n config parsing and watching, and template generation.
@@ -280,17 +282,9 @@ Use named bundles by default for game assets, including shared assets. Reserve C
 
 #### 7. `PalService`
 
-- `Pal` can be understood as the platform abstraction layer
-- It encapsulates platform login, account logic, and host-environment differences
-- Uses `IPal` and `ILoginAdapter` as abstraction contracts
-- Default implementations include:
-  - `EmptyPal`
-  - `DefaultPal`
-- Typical responsibilities:
-  - login
-  - logout
-  - retrieving platform `openId`
-  - injecting custom platform implementations
+Use `Container.get(PalService)!.host` for [mini-game capabilities](MINIGAME.md). The framework detects WeChat, Douyin, or the browser on first access. Check each optional method before displaying its controls. Use `useHost()` before subscribing to events to install another host or a test double.
+
+The account adapter still handles `login()`, `logout()`, and `openId` through `IPal` and `ILoginAdapter`. Calling `platform()` changes this adapter without replacing the host. Send a fresh `host.loginCode()` to the login server when starting a platform session.
 
 #### 8. How They Work Together
 

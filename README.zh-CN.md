@@ -1,5 +1,7 @@
 # ksgames26
 
+[小游戏接入指南](MINIGAME.md)包含微信和抖音登录、激励视频、插屏广告、抖音录屏分享和侧边栏复访的接入示例与验收清单。
+
 独立 HTTP 游戏服务器客户端使用 `HttpGameClient`，支持游客登录、按服务地址/区服隔离凭据、会话续期、JSON 请求和退出取消，完整说明见 [HTTP.md](HTTP.md)。
 
 `ksgames26` 是一个面向 Cocos Creator `3.8.7+` 的综合扩展包，包含两部分能力：
@@ -297,17 +299,9 @@ assetService.clearSpriteFrame(sprite); // 归还对象池时，清空图片并�
 
 #### 7. `PalService`
 
-- `Pal` 可以理解为平台抽象层
-- 负责封装登录平台、账号体系或宿主环境差异
-- 通过 `IPal` / `ILoginAdapter` 做接口抽象
-- 默认支持：
-  - `EmptyPal` 空实现
-  - `DefaultPal` 默认平台适配
-- 常见用途：
-  - 登录
-  - 登出
-  - 获取平台 `openId`
-  - 注入自定义平台实现
+通过 `Container.get(PalService)!.host` 访问[小游戏宿主能力](MINIGAME.md)。框架首次访问时识别微信、抖音或浏览器。显示按钮前检查对应方法是否存在。接入新平台或模拟宿主时，在业务订阅事件前调用 `useHost()`。
+
+账号适配器通过 `IPal` 与 `ILoginAdapter` 提供 `login()`、`logout()` 和 `openId`。调用 `platform()` 更换账号适配器不会替换宿主。平台登录时用 `host.loginCode()` 获取一次性凭证，再交给登录服建立会话。
 
 #### 8. 它们之间怎么配合
 
