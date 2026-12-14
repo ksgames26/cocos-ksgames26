@@ -405,3 +405,62 @@ test('JSON parse errors, non-JSON proxy failures and response callbacks settle o
     }
     h.client.dispose();
 });
+
+test('平台登录合并取码，过期重新取码，续登不可切换账号', async () => {
+    let codes = 0;
+    const h = harness({
+        platform: {
+            provider: 'douyin',
+            getCode: async () => 'code-' + ++codes,
+        },
+    });
+    await assert.rejects(h.client.loginGuest());
+    const attempt = Promise.all([h.client.login(), h.client.login()]);
+    await tick();
+    assert.equal(h.requests.length, 1);
+    assert.equal(h.requests[0].url, 'https://game.example/api/auth/platform');
+    assert.deepEqual(JSON.parse(h.requests[0].body), {
+        realmId: 0,
+        provider: 'douyin',
+        code: 'code-1',
+    });
+    h.requests[0].reply(200, response({ loginToken: '' }));
+    await attempt;
+    assert.equal(h.saved.size, 0);
+    h.clock.now += 3600000;
+    const next = h.client.login();
+    await tick();
+    assert.equal(JSON.parse(h.requests[1].body).code, 'code-2');
+    h.requests[1].reply(200, response({ loginToken: '', userId: 'another' }));
+    await assert.rejects(next);
+    assert.equal(h.saved.size, 0);
+    h.client.dispose();
+});
+
+test('平台取码失败不创建游客，登出后迟到的登录码不发送', async () => {
+    let resolve;
+    const h = harness({
+        platform: {
+            provider: 'wechat',
+            getCode: () =>
+                new Promise((done) => {
+                    resolve = done;
+                }),
+        },
+    });
+    const login = h.client.login();
+    h.client.logout();
+    resolve('late');
+    await assert.rejects(login);
+    assert.equal(h.requests.length, 0);
+    const failed = harness({
+        platform: {
+            provider: 'wechat',
+            getCode: async () => {
+                throw new Error('取码失败');
+            },
+        },
+    });
+    await assert.rejects(failed.client.login(), /取码失败/);
+    assert.equal(failed.requests.length, 0);
+});

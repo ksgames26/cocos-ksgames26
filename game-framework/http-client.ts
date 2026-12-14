@@ -19,6 +19,8 @@ export interface HttpGameSession {
 }
 
 export interface HttpGameClientOptions {
+    /** 指定平台后首次登录及续登都重新取码，不读取或覆盖游客凭据。 */
+    platform?: { provider: string; getCode(): Promise<string> };
     /** Public HTTP origin, optionally with a reverse-proxy prefix; do not append /api. */
     baseUrl: string;
     realmId?: number;
@@ -148,6 +150,8 @@ export class HttpGameClient {
     private authSession?: AuthSession;
     private pendingLogin?: Promise<AuthSession>;
     private credential?: string;
+    private readonly platform?: HttpGameClientOptions['platform'];
+    private accountId?: string;
     private epoch = 0;
     private disposed = false;
 
@@ -170,6 +174,7 @@ export class HttpGameClient {
         if (!Number.isSafeInteger(this.realmId) || this.realmId < 0)
             configuration('Invalid realmId');
         this.storage = options.storage;
+        this.platform = options.platform;
         this.storageKey = `ksgames26.http.guest:${encodeURIComponent(options.storageNamespace ?? 'game')}:${encodeURIComponent(base)}:realm:${this.realmId}`;
         this.timeoutMs = timeout(options.timeoutMs ?? 15000);
         this.defaultHeaders = headers(options.headers);
@@ -187,6 +192,13 @@ export class HttpGameClient {
 
     /** Coalesces concurrent logins, restoring the persisted credential before creating a guest. */
     public async loginGuest(): Promise<Readonly<HttpGameSession>> {
+        if (this.platform)
+            configuration('Use login() for platform authentication');
+        return this.login();
+    }
+
+    /** 登录当前配置的身份，续登复用同一并发请求。 */
+    public async login(): Promise<Readonly<HttpGameSession>> {
         const epoch = this.epoch;
         const session = await this.ensureSession(epoch);
         this.check(epoch);
@@ -226,6 +238,8 @@ export class HttpGameClient {
         } catch {
             configuration('Invalid HTTP path encoding');
         }
+        if (path === '/auth/platform')
+            configuration('Use login() for platform authentication');
         if (path === '/auth/guest')
             configuration('Use loginGuest() for guest authentication');
         const method = options.method ?? 'GET';
@@ -284,10 +298,11 @@ export class HttpGameClient {
     /** Local logout; the server has no revoke endpoint. Durable credentials remain by default. */
     public logout(options: { forgetCredential?: boolean } = {}): void {
         this.epoch++;
+        this.accountId = undefined;
         this.authSession = undefined;
         this.pendingLogin = undefined;
         for (const cancel of [...this.active]) cancel();
-        if (options.forgetCredential) {
+        if (options.forgetCredential && !this.platform) {
             try {
                 this.storage.removeItem(this.storageKey);
                 this.credential = undefined;
@@ -333,8 +348,11 @@ export class HttpGameClient {
     private async authenticate(epoch: number): Promise<AuthSession> {
         let credential: string;
         try {
-            credential =
-                this.credential ?? this.storage.getItem(this.storageKey) ?? '';
+            credential = this.platform
+                ? ''
+                : (this.credential ??
+                  this.storage.getItem(this.storageKey) ??
+                  '');
         } catch {
             throw new HttpRequestError(
                 'Cannot read guest credential',
@@ -347,12 +365,22 @@ export class HttpGameClient {
                 'storage',
             );
         }
-        const previousUserId = this.authSession?.info.userId;
+        const previousUserId = this.accountId;
+        const platform = this.platform;
+        const payload = platform
+            ? {
+                  realmId: this.realmId,
+                  provider: platform.provider,
+                  code: await platform.getCode(),
+              }
+            : { realmId: this.realmId, loginToken: credential };
+        this.check(epoch);
         const started = Date.now();
         const result = await this.send(
-            this.baseUrl + '/api/auth/guest',
+            this.baseUrl +
+                (platform ? '/api/auth/platform' : '/api/auth/guest'),
             'POST',
-            JSON.stringify({ realmId: this.realmId, loginToken: credential }),
+            JSON.stringify(payload),
             this.defaultHeaders,
             this.timeoutMs,
             epoch,
@@ -368,7 +396,9 @@ export class HttpGameClient {
             !Number.isSafeInteger(login.worldId) ||
             Number(login.worldId) < 0 ||
             typeof login.loginToken !== 'string' ||
-            !tokenPattern.test(login.loginToken) ||
+            (platform
+                ? login.loginToken !== ''
+                : !tokenPattern.test(login.loginToken)) ||
             typeof login.sessionToken !== 'string' ||
             !tokenPattern.test(login.sessionToken) ||
             !Number.isSafeInteger(login.expiresInSeconds) ||
@@ -382,15 +412,21 @@ export class HttpGameClient {
         if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now())
             this.invalidLogin();
         // Persist before exposing a successful login, so a restart restores the same account.
-        this.credential = login.loginToken as string;
-        try {
-            this.storage.setItem(this.storageKey, login.loginToken as string);
-        } catch {
-            throw new HttpRequestError(
-                'Cannot save guest credential',
-                'storage',
-            );
+        if (!platform) {
+            this.credential = login.loginToken as string;
+            try {
+                this.storage.setItem(
+                    this.storageKey,
+                    login.loginToken as string,
+                );
+            } catch {
+                throw new HttpRequestError(
+                    'Cannot save guest credential',
+                    'storage',
+                );
+            }
         }
+        this.accountId = login.userId as string;
         const info = Object.freeze({
             userId: login.userId as string,
             realmId: this.realmId,
@@ -409,7 +445,7 @@ export class HttpGameClient {
 
     private invalidLogin(): never {
         throw new HttpRequestError(
-            'Invalid guest login response; saved credential was retained',
+            'Invalid login response; saved credential was retained',
             'invalid-response',
         );
     }
