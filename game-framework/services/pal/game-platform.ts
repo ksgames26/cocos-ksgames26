@@ -1,4 +1,6 @@
 import { createPlatformAds, MiniGameAdRuntime, PlatformAds } from "./mini-game-ads";
+import { createFriendRanking, FriendRankingRuntime, PlatformFriendRanking } from "./friend-ranking";
+import { createPlatformProfile, PlatformProfile, ProfileRuntime } from "./platform-profile";
 import {
     createDouyinRecorder,
     createDouyinSidebar,
@@ -37,6 +39,8 @@ export interface GamePlatform {
     readonly ads?: PlatformAds;
     readonly recorder?: PlatformRecorder;
     readonly sidebar?: PlatformSidebar;
+    readonly friendRanking?: PlatformFriendRanking;
+    readonly profile?: PlatformProfile;
     /** 只取一次性 code。调用者将它交给游戏服务器换取会话。 */
     loginCode?(options?: { interactive?: boolean }): Promise<string>;
     /** 订阅前后台切换，返回解绑函数。 */
@@ -61,7 +65,7 @@ type ShowHandler = (entry?: RuntimeEntry) => void;
 type ShareHandler = () => PlatformShare;
 
 /** 只声明用到的小游戏接口。保留方法接收者，兼容使用 this 的运行时。 */
-export interface MiniGameRuntime extends MiniGameAdRuntime, DouyinRuntime {
+export interface MiniGameRuntime extends MiniGameAdRuntime, DouyinRuntime, FriendRankingRuntime, ProfileRuntime {
     login?(options: {
         force?: boolean;
         success(result: { code?: string; isLogin?: boolean }): void;
@@ -81,8 +85,6 @@ export interface MiniGameRuntime extends MiniGameAdRuntime, DouyinRuntime {
     setStorageSync?(key: string, value: string): void;
     removeStorageSync?(key: string): void;
     getMenuButtonBoundingClientRect?(): { bottom: number };
-    getWindowInfo?(): { windowHeight: number };
-    getSystemInfoSync?(): { windowHeight: number };
 }
 
 function entry(raw?: RuntimeEntry): PlatformEntry {
@@ -234,6 +236,8 @@ export function createMiniGamePlatform(
         storage: nativeStorage(runtime, fallback),
         launch: readLaunch(runtime, id),
         ads: createPlatformAds(runtime),
+        friendRanking: createFriendRanking(id, runtime),
+        profile: runtime.login ? createPlatformProfile(id, runtime, () => requestCode(runtime, id, false)) : undefined,
         recorder: id === "douyin" ? createDouyinRecorder(runtime) : undefined,
         sidebar: id === "douyin" ? createDouyinSidebar(runtime) : undefined,
         loginCode: runtime.login
