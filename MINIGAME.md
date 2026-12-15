@@ -14,6 +14,22 @@
 | `host.share?.(content)` | 仅在玩家主动操作后调起分享。不能据此发奖。 |
 | `host.loginCode?.()` | 获取一次性凭证，10 秒超时，失败时拒绝 Promise。默认不强制拉起抖音登录，明确的登录按钮可传 `{ interactive: true }`。 |
 
+## 好友排行榜
+
+### 公开头像和昵称
+
+通过 `host.profile?.authorized()` 查询当前授权状态。返回 `undefined` 表示状态未知，不能推断授权成功或已撤销。在玩家主动选择公开后，微信首次授权用 `mountButton(bounds, callback)` 覆盖相同用途的按钮，位置和宽高使用窗口比例。切页、隐藏、关闭时调用返回的解绑函数。抖音直接在确认操作中发起申请。
+
+`await host.profile.request()` 获取新的临时码和带签名资料，立即交给已登录的自有 HTTP 接口校验。禁止记录或本地持久化凭证与签名原文，平台密钥只在服务器配置。世界榜的公开选择和恢复默认由游戏处理。
+
+### 平台好友榜
+
+通过 `PalService.host.friendRanking` 判断是否支持好友榜。宿主缺少相关接口时该属性为 `undefined`。调用 `await friendRanking.submit(key, score)` 提交正整数成绩，业务负责决定指标、提交时机和去重。写入失败要独立处理，不阻塞游戏结算。
+
+- 微信把键值写入 `wx.setUserCloudStorage`。游戏配置自己的开放数据域和 `cc.SubContextView`，用 `friendRanking.postMessage?.(message)` 通知子域绘制或清空画布。好友信息留在开放数据域。
+- 抖音先完成宿主登录，再用 `await friendRanking.showNative?.(key, title, suffix)` 打开原生好友总榜。读写共用同一个 `zoneId`。基础库 2.70.0 起提供排行榜，3.5.0 起支持分区。依赖测试与生产分区隔离时应使用支持分区的版本。
+- 好友排序、可见范围和授权服从平台。世界榜、玩家资料及游戏奖励由业务另行处理。
+
 ## 广告
 
 微信和抖音通过 `host.ads` 调用原生广告。项目决定广告位、展示场景和奖励，框架只返回 `AdOutcome`。界面按对应方法和广告位 ID 是否存在显示入口。未配置或能力缺失时正常游戏，不提供模拟奖励。

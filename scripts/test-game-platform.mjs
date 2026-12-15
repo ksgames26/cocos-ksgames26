@@ -32,6 +32,8 @@ function loadPlatform(globals = {}) {
         return exports;
     }
     modules['./mini-game-ads'] = load('mini-game-ads');
+    modules['./friend-ranking'] = load('friend-ranking');
+    modules['./platform-profile'] = load('platform-profile');
     modules['./douyin-features'] = load('douyin-features');
     const platform = load('game-platform');
     modules['./game-platform'] = platform;
@@ -49,6 +51,93 @@ function loadPlatform(globals = {}) {
 }
 
 const { detectGamePlatform, createMiniGamePlatform, PalService } = loadPlatform();
+
+test('查询资料授权不弹窗，微信授权按钮按实际窗口定位，释放后忽略迟到回调', async () => {
+    const events = [];
+    let tapped;
+    const runtime = {
+        login({ success }) {
+            events.push('login');
+            success({ code: 'once' });
+        },
+        getWindowInfo: () => ({ windowWidth: 400, windowHeight: 800 }),
+        getSetting({ success }) { success({ authSetting: { 'scope.userInfo': false } }); },
+        createUserInfoButton({ style }) {
+            assert.deepEqual([style.left, style.top, style.width, style.height], [100, 400, 200, 80]);
+            return {
+                onTap(fn) { tapped = fn; },
+                destroy() { events.push('destroy'); },
+                show() { events.push('show'); },
+            };
+        },
+        getUserInfo({ withCredentials, success }) {
+            assert.equal(withCredentials, true);
+            events.push('profile');
+            success({ rawData: '{}', signature: '0'.repeat(40), encryptedData: 'unused' });
+        },
+    };
+    const wx = createMiniGamePlatform('wechat', runtime, {}).profile;
+    const tt = createMiniGamePlatform('douyin', runtime, {}).profile;
+    assert.equal(tt.mountButton, undefined);
+    assert.equal(await wx.authorized(), false);
+    assert.deepEqual(events, []);
+    const rect = { left: 0.25, top: 0.5, width: 0.5, height: 0.1 };
+    const release = wx.mountButton(rect, accepted => events.push(accepted));
+    release();
+    tapped({ userInfo: {} });
+    wx.mountButton(rect, accepted => events.push(accepted));
+    tapped({});
+    tapped({ userInfo: {} });
+    assert.deepEqual(events, ['show', 'destroy', 'show', 'destroy', false]);
+    const proof = await tt.request();
+    assert.deepEqual(Object.keys(proof).sort(), ['code', 'provider', 'rawData', 'signature']);
+    assert.equal(proof.provider, 'douyin');
+    assert.deepEqual(events.slice(-2), ['login', 'profile']);
+    runtime.getSetting = ({ fail }) => fail();
+    assert.equal(await tt.authorized(), undefined);
+    runtime.getUserInfo = ({ success }) => success({ userInfo: { nickName: '无签名' } });
+    await assert.rejects(wx.request());
+});
+
+test('好友排行按宿主隔离，微信只发消息，抖音指定好友和总榜', async () => {
+    const calls = [];
+    const runtime = {
+        setUserCloudStorage(options) {
+            calls.push(JSON.parse(JSON.stringify(options.KVDataList)));
+            options.success();
+        },
+        getOpenDataContext: () => ({ postMessage: (message) => calls.push(message) }),
+        setImRankData(options) {
+            calls.push([options.zoneId, options.dataType, options.value]);
+            options.success();
+            options.fail();
+        },
+        getImRankList(options) {
+            calls.push([options.zoneId, options.relationType, options.rankType, options.rankTitle, options.suffix]);
+            options.success();
+        },
+    };
+    const wx = createMiniGamePlatform('wechat', runtime, {}).friendRanking;
+    const tt = createMiniGamePlatform('douyin', runtime, {}).friendRanking;
+    assert.equal(wx.showNative, undefined);
+    assert.equal(tt.postMessage, undefined);
+    assert.equal(createMiniGamePlatform('wechat', {}, {}).friendRanking, undefined);
+    await wx.submit('win', 8);
+    wx.postMessage({ type: 'show' });
+    await tt.submit('win', 12);
+    await tt.showNative('win', '通关榜', '关');
+    assert.deepEqual(calls, [
+        [{ key: 'win', value: '8' }],
+        { type: 'show' },
+        ['win', 0, '12'],
+        ['win', 'friend', 'all', '通关榜', '关'],
+    ]);
+    await assert.rejects(tt.submit('win', -1));
+    runtime.setImRankData = ({ fail }) => fail();
+    await assert.rejects(tt.submit('win', 12));
+    runtime.setUserCloudStorage = () => { throw new Error('拒绝'); };
+    await assert.rejects(wx.submit('win', 8));
+});
 
 test('浏览器不使用网页 SDK，额外宿主与账号适配器各自独立', () => {
     const storage = {};
